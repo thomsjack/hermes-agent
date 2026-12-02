@@ -12,11 +12,14 @@ helpers shared by ``bot_mode_dm`` and ``bot_relay``.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import threading
 from collections.abc import Collection
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 _PROTOCOL_HEADING = "## Messaging other agents"
 # The legacy section through the next H2 heading (or EOF), plus the blank lines before it.
@@ -38,6 +41,7 @@ BOT_CHAT_TITLE = "Bot Chat"
 
 _lock = threading.Lock()
 _cached: dict[str, str] = {}
+_warned_missing_yaml: set[str] = set()
 
 
 # ── shared path / roster helpers ─────────────────────────────────────────────
@@ -104,6 +108,14 @@ def _roster(root: Path) -> list[tuple[str, Path]]:
     return [("default", root), *named]
 
 
+def _warn_missing_yaml_once(key: str, message: str, *args: object) -> None:
+    with _lock:
+        if key in _warned_missing_yaml:
+            return
+        _warned_missing_yaml.add(key)
+    logger.warning(message, *args)
+
+
 def _read_yaml_dict(path: Path, needle: str | None = None) -> dict | None:
     """YAML mapping at ``path``, or None when missing / not a mapping / unreadable. ``needle``:
     cheap substring precheck that skips the YAML parse on the dominant (unmanaged) path."""
@@ -113,9 +125,29 @@ def _read_yaml_dict(path: Path, needle: str | None = None) -> dict | None:
         raw = path.read_text(encoding="utf-8-sig", errors="replace")
         if needle is not None and needle not in raw:
             return None
-        import hermes_yaml as yaml
+        try:
+            import hermes_yaml as yaml
 
-        data = yaml.safe_load(raw)
+            data = yaml.safe_load(raw)
+        except ImportError as exc:
+            try:
+                import yaml as pyyaml
+            except ImportError as fallback_exc:
+                _warn_missing_yaml_once(
+                    "missing_all",
+                    "Cannot read %s: neither ruamel.yaml (%s) nor PyYAML (%s) is available; Bot Mode probe will treat profile as unmanaged.",
+                    path,
+                    exc,
+                    fallback_exc,
+                )
+                return None
+            _warn_missing_yaml_once(
+                "missing_ruamel",
+                "ruamel.yaml is unavailable (%s) while reading %s; falling back to PyYAML.",
+                exc,
+                path,
+            )
+            data = pyyaml.safe_load(raw)
         return data if isinstance(data, dict) else None
 
     return _swallow(_load, None)
@@ -503,3 +535,4 @@ def stored_bot_chat_prompt_needs_upgrade(stored_prompt: str, home: str | os.Path
 def _reset_cache_for_tests() -> None:
     with _lock:
         _cached.clear()
+        _warned_missing_yaml.clear()

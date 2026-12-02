@@ -414,3 +414,63 @@ def test_roster_resolves_default_to_root_home_over_stray_directory(tmp_path):
     assert homes["researcher"] == home / "profiles" / "researcher"
     names = [name for name, _ in roster]
     assert names.count("default") == 1
+
+
+def _block_imports(monkeypatch, *blocked_prefixes: str) -> None:
+    import builtins
+    import sys
+
+    for mod in list(sys.modules):
+        if any(mod == p or mod.startswith(f"{p}.") for p in blocked_prefixes):
+            monkeypatch.delitem(sys.modules, mod, raising=False)
+
+    real_import = builtins.__import__
+
+    def guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if any(name == p or name.startswith(f"{p}.") for p in blocked_prefixes):
+            raise ModuleNotFoundError(f"No module named '{name}'", name=name)
+        return real_import(name, globals, locals, fromlist, level)
+
+    monkeypatch.setattr(builtins, "__import__", guarded_import)
+
+
+def test_is_bot_mode_managed_falls_back_to_pyyaml_when_ruamel_missing(tmp_path, monkeypatch, caplog):
+    import logging
+
+    home = tmp_path / ".hermes"
+    home.mkdir()
+    _make_bot_profile(home, "researcher", managed=True)
+
+    _block_imports(monkeypatch, "hermes_yaml", "ruamel")
+    caplog.set_level(logging.WARNING, logger=bot_mode_probe.__name__)
+
+    assert bot_mode_probe.is_bot_mode_managed(home) is True
+    assert any("ruamel" in rec.message.lower() for rec in caplog.records)
+
+
+def test_is_bot_mode_managed_warns_when_no_yaml_parser_available(tmp_path, monkeypatch, caplog):
+    import logging
+
+    home = tmp_path / ".hermes"
+    home.mkdir()
+    _make_bot_profile(home, "researcher", managed=True)
+
+    _block_imports(monkeypatch, "hermes_yaml", "ruamel", "yaml")
+    caplog.set_level(logging.WARNING, logger=bot_mode_probe.__name__)
+
+    assert bot_mode_probe.is_bot_mode_managed(home) is False
+    assert any(rec.levelno >= logging.WARNING for rec in caplog.records)
+
+
+def test_unmanaged_profile_does_not_warn_when_yaml_parsers_missing(tmp_path, monkeypatch, caplog):
+    import logging
+
+    home = tmp_path / ".hermes"
+    home.mkdir()
+    _make_bot_profile(home, "researcher", managed=False)
+
+    _block_imports(monkeypatch, "hermes_yaml", "ruamel", "yaml")
+    caplog.set_level(logging.WARNING, logger=bot_mode_probe.__name__)
+
+    assert bot_mode_probe.is_bot_mode_managed(home) is False
+    assert caplog.records == []
