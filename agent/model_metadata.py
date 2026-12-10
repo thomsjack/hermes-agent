@@ -38,18 +38,20 @@ from session_rules.turns import _IMAGE_PART_TYPES
 
 logger = logging.getLogger(__name__)
 
-# Snapshot for callers inspecting this constant; prefix routing queries the registry live.
-try:
-    from providers import list_providers as _list_providers
-except Exception:
-    def _list_providers():
-        return []
+def __getattr__(name: str) -> Any:
+    if name == "_PROVIDER_PREFIXES":
+        try:
+            from providers import list_providers
 
-_PROVIDER_PREFIXES: frozenset[str] = frozenset(
-    value.lower()
-    for profile in _list_providers()
-    for value in (profile.name, *profile.aliases)
-)
+            profiles = list_providers()
+        except Exception:
+            profiles = []
+        return frozenset(
+            value.lower()
+            for profile in profiles
+            for value in (profile.name, *profile.aliases)
+        )
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 _OLLAMA_TAG_PATTERN = re.compile(r"^(\d+\.?\d*b|latest|stable|q\d|fp?\d|instruct|chat|coder|vision|text)", re.IGNORECASE)
 # Tailscale CGNAT (RFC 6598): `ipaddress.is_private` excludes it, yet Ollama
 # reached over Tailscale must count as local (timeout auto-bumps).

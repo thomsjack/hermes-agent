@@ -2050,3 +2050,45 @@ def test_endpoint_pricing_per_token_quotes_pass_through_unchanged():
     assert float(entry.input_cost_per_million) == pytest.approx(0.6)
     assert float(entry.output_cost_per_million) == pytest.approx(1.2)
     assert float(entry.request_cost) == pytest.approx(0.005)
+
+
+def test_importing_model_metadata_does_not_circular_import_user_provider_plugins(tmp_path):
+    """#167208: importing agent.model_metadata must not eagerly scan user provider plugins,
+    so a plugin importing hermes_cli.models at module scope loads cleanly and appears in
+    both list_providers() and lazily resolved _PROVIDER_PREFIXES."""
+    import os
+    import subprocess
+    import sys
+
+    plugin_dir = tmp_path / "plugins" / "model-providers" / "test_circ_models"
+    plugin_dir.mkdir(parents=True)
+    (plugin_dir / "__init__.py").write_text(
+        "import hermes_cli.models\n"
+        "from providers import ProviderProfile, register_provider\n"
+        "register_provider(\n"
+        "    ProviderProfile(\n"
+        "        name='test_circ_models',\n"
+        "        display_name='Test Circular Models',\n"
+        "        base_url='http://127.0.0.1:19999/v1',\n"
+        "    )\n"
+        ")\n",
+        encoding="utf-8",
+    )
+
+    env = os.environ.copy()
+    env["HERMES_HOME"] = str(tmp_path)
+    script = (
+        "import agent.model_metadata as mm\n"
+        "from providers import list_providers\n"
+        "names = {p.name for p in list_providers()}\n"
+        "assert 'test_circ_models' in names, f'missing from list_providers: {sorted(names)}'\n"
+        "assert 'test_circ_models' in mm._PROVIDER_PREFIXES\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"stdout={proc.stdout}\nstderr={proc.stderr}"
