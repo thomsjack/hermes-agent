@@ -151,6 +151,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # "auto" = gpt/codex/grok/deepseek/kimi/qwen/glm/minimax/mimo/mistral; true/false = force;
         # or a list of model-name substrings.
         "execution_guidance": "auto",
+        # Google operational directives (absolute paths, verify first, dependency checks,
+        # non-interactive commands, keep going). Independent of tool_use_enforcement so users can
+        # opt out without disabling tool-use enforcement. "auto" = gemini/gemma models;
+        # true/false = force; or a list of model-name substrings.
+        "google_operational_guidance": "auto",
         # When the model narrates an action ("I'll go check the logs...") but emits no tool call,
         # inject a "continue now, execute the tools" nudge and loop (max 2 nudges/turn). Corrective
         # sibling of tool_use_enforcement. "auto" = codex_responses api_mode only; true = all

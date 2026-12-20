@@ -1075,6 +1075,10 @@ def _init_session_state(agent, session_id, session_db, parent_session_id, reason
 def _apply_display_config(agent, _agent_cfg, platform):
     # show_commentary: Codex phase=commentary → interim path (true) or reasoning channel.
     agent.show_commentary = bool(_cfg_dict(_agent_cfg, "display").get("show_commentary", True))
+    from gateway.display_config import resolve_display_setting
+    agent._interim_assistant_messages = bool(
+        resolve_display_setting(_agent_cfg, platform or "", "interim_assistant_messages", True)
+    )
 
     # Window (seconds) for the bounded /fast auto|cold modes (agent.fast_mode).
     agent.fast_auto_seconds = (_agent_cfg.get("agent") or {}).get("fast_auto_seconds", 60)
@@ -1201,6 +1205,7 @@ def _apply_agent_section(agent, _agent_cfg):
     # of each other (gates in agent/system_prompt.py).
     agent._tool_use_enforcement = _agent_section.get("tool_use_enforcement", "auto")
     agent._execution_guidance = _agent_section.get("execution_guidance", "auto")
+    agent._google_operational_guidance = _agent_section.get("google_operational_guidance", "auto")
 
     # Wall-clock run budget from config — only when the constructor arg was not given.
     if agent.run_budget_seconds is None:

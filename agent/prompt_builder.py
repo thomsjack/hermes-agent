@@ -537,23 +537,44 @@ def execution_guidance_text(valid_tool_names=None) -> str:
 
 
 # Gemini/Gemma-specific operational guidance, adapted from OpenCode's gemini.txt.
-# Injected alongside TOOL_USE_ENFORCEMENT_GUIDANCE when the model is Gemini or Gemma.
-GOOGLE_MODEL_OPERATIONAL_GUIDANCE = (
-    "# Google model operational directives\n"
-    "Follow these operational rules strictly:\n"
-    "- **Absolute paths:** Always construct and use absolute file paths for all "
-    "file system operations. Combine the project root with relative paths.\n"
-    "- **Verify first:** Use read_file/search_files to check file contents and "
-    "project structure before making changes. Never guess at file contents.\n"
-    "- **Dependency checks:** Never assume a library is available. Check "
-    "package.json, requirements.txt, Cargo.toml, etc. before importing.\n"
-    "- **Conciseness:** Keep explanatory text brief — a few sentences, not "
-    "paragraphs. Focus on actions and results over narration.\n"
+# Controlled by config.yaml ``agent.google_operational_guidance`` (auto/true/false/list).
+GOOGLE_OPERATIONAL_GUIDANCE_MODELS = ("gemini", "gemma")
+
+
+def google_model_operational_guidance(*, interim_assistant_messages: bool = False) -> str:
+    """Return operational guidance for Gemini/Gemma models.
+
+    When ``interim_assistant_messages`` is enabled, omit the ``Conciseness``
+    directive that tells the model to suppress narration alongside tool calls.
+    """
+    bullets = [
+        "- **Absolute paths:** Always construct and use absolute file paths for all "
+        "file system operations. Combine the project root with relative paths.",
+        "- **Verify first:** Use read_file/search_files to check file contents and "
+        "project structure before making changes. Never guess at file contents.",
+        "- **Dependency checks:** Never assume a library is available. Check "
+        "package.json, requirements.txt, Cargo.toml, etc. before importing.",
+    ]
+    if not interim_assistant_messages:
+        bullets.append(
+            "- **Conciseness:** Keep explanatory text brief — a few sentences, not "
+            "paragraphs. Focus on actions and results over narration."
+        )
     # No parallel-tool-call bullet here: PARALLEL_TOOL_CALL_GUIDANCE already carries it for all models.
-    "- **Non-interactive commands:** Use flags like -y, --yes, --non-interactive to prevent CLI tools from hanging on "
-    "prompts.\n"
-    "- **Keep going:** Work autonomously until the task is fully resolved. Don't stop with a plan — execute it.\n"
-)
+    bullets.extend([
+        "- **Non-interactive commands:** Use flags like -y, --yes, --non-interactive to prevent CLI tools from hanging on "
+        "prompts.",
+        "- **Keep going:** Work autonomously until the task is fully resolved. Don't stop with a plan — execute it.",
+    ])
+    return (
+        "# Google model operational directives\n"
+        "Follow these operational rules strictly:\n"
+        + "\n".join(bullets)
+        + "\n"
+    )
+
+
+GOOGLE_MODEL_OPERATIONAL_GUIDANCE = google_model_operational_guidance()
 
 
 # computer_use has no prompt block on purpose: its guidance lives in the tool

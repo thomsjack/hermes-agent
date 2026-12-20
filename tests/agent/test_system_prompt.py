@@ -1037,3 +1037,79 @@ class TestSessionReadsThroughTheStorageInterface:
             assert agent._session_db.method_calls == []
         finally:
             handle.close()
+
+
+def test_google_operational_guidance_omits_conciseness_when_interim_messages_enabled():
+    from agent.system_prompt import _guidance_parts
+
+    agent_on = _make_agent(
+        model="gemini-2.5-pro",
+        valid_tool_names=["read_file"],
+        _tool_use_enforcement="auto",
+        _google_operational_guidance="auto",
+        _interim_assistant_messages=True,
+    )
+    text_on = "\n".join(p for p in _guidance_parts(agent_on) if p)
+    assert "# Google model operational directives" in text_on
+    assert "Absolute paths:" in text_on
+    assert "Conciseness:" not in text_on
+    assert "Focus on actions and results over narration" not in text_on
+
+    agent_off = _make_agent(
+        model="gemini-2.5-pro",
+        valid_tool_names=["read_file"],
+        _tool_use_enforcement="auto",
+        _google_operational_guidance="auto",
+        _interim_assistant_messages=False,
+    )
+    text_off = "\n".join(p for p in _guidance_parts(agent_off) if p)
+    assert "# Google model operational directives" in text_off
+    assert "Conciseness:" in text_off
+
+
+def test_google_operational_guidance_independent_gate():
+    from agent.system_prompt import _guidance_parts
+
+    # Opting out of google_operational_guidance keeps tool_use_enforcement active.
+    agent_opted_out = _make_agent(
+        model="gemini-2.5-pro",
+        valid_tool_names=["read_file"],
+        _tool_use_enforcement=True,
+        _google_operational_guidance=False,
+        _interim_assistant_messages=False,
+    )
+    text_opted_out = "\n".join(p for p in _guidance_parts(agent_opted_out) if p)
+    assert "# Tool-use enforcement" in text_opted_out
+    assert "# Google model operational directives" not in text_opted_out
+
+    # Forcing google_operational_guidance on works even when tool_use_enforcement is off.
+    agent_forced = _make_agent(
+        model="claude-sonnet-4",
+        valid_tool_names=["read_file"],
+        _tool_use_enforcement=False,
+        _google_operational_guidance=True,
+        _interim_assistant_messages=False,
+    )
+    text_forced = "\n".join(p for p in _guidance_parts(agent_forced) if p)
+    assert "# Tool-use enforcement" not in text_forced
+    assert "# Google model operational directives" in text_forced
+
+
+def test_agent_init_resolves_google_operational_guidance_and_interim_messages():
+    from agent.agent_init import _apply_agent_section, _apply_display_config
+
+    agent = SimpleNamespace(run_budget_seconds=10)
+    cfg = {
+        "agent": {"google_operational_guidance": False},
+        "display": {"interim_assistant_messages": True},
+    }
+    _apply_agent_section(agent, cfg)
+    _apply_display_config(agent, cfg, "cli")
+    assert agent._google_operational_guidance is False
+    assert agent._interim_assistant_messages is True
+
+    agent_default = SimpleNamespace(run_budget_seconds=10)
+    _apply_agent_section(agent_default, {})
+    _apply_display_config(agent_default, {"display": {"interim_assistant_messages": False}}, "cli")
+    assert agent_default._google_operational_guidance == "auto"
+    assert agent_default._interim_assistant_messages is False
